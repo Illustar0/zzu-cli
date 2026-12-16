@@ -30,6 +30,7 @@
         "Lint",
         "Matrix",
         "Package",
+        "StageNpm",
         "Test",
         "Toolchain"
       ]
@@ -112,13 +113,17 @@
   "allOf": [
     {
       "properties": {
+        "NpmVersion": {
+          "type": "string",
+          "description": "Package version for staged npm packages"
+        },
         "Platform": {
           "type": "string",
           "description": "Rust target triple to package"
         },
         "Platforms": {
           "type": "string",
-          "description": "Comma-separated Rust targets for the CI matrix; empty selects all"
+          "description": "Comma-separated Rust targets for Matrix and StageNpm; empty selects all"
         }
       }
     },

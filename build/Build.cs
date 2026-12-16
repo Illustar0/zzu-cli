@@ -14,8 +14,11 @@ class Build : FalloutBuild
     [Parameter("Rust target triple to package")]
     readonly string Platform = "";
 
-    [Parameter("Comma-separated Rust targets for the CI matrix; empty selects all")]
+    [Parameter("Comma-separated Rust targets for Matrix and StageNpm; empty selects all")]
     readonly string Platforms = "";
+
+    [Parameter("Package version for staged npm packages")]
+    readonly string NpmVersion = "";
 
     [PathVariable]
     readonly Tool Cargo = null!;
@@ -36,7 +39,12 @@ class Build : FalloutBuild
     PlatformDefinition GetPlatform(string target) => Settings.Platforms.FirstOrDefault(platform => platform.Target == target)
         ?? throw new ArgumentException($"Unsupported Rust target: {target}");
 
+    PlatformDefinition[] SelectedPlatforms => string.IsNullOrWhiteSpace(Platforms)
+        ? Settings.Platforms
+        : Platforms.Split(',', StringSplitOptions.TrimEntries).Distinct().Select(GetPlatform).ToArray();
+
     AbsolutePath DistDirectory => RootDirectory / "dist";
+    AbsolutePath NpmDirectory => DistDirectory / "npm";
     AbsolutePath CargoTargetDirectory => RootDirectory / "target/package-build" / Platform;
     AbsolutePath BuildDirectory => CargoTargetDirectory / Platform / "release";
     AbsolutePath PackageDirectory => DistDirectory / $"zzu-{Platform}";
@@ -58,12 +66,9 @@ class Build : FalloutBuild
     Target Matrix => target => target
         .Executes(() =>
         {
-            var platforms = string.IsNullOrWhiteSpace(Platforms)
-                ? Settings.Platforms
-                : Platforms.Split(',', StringSplitOptions.TrimEntries).Distinct().Select(GetPlatform).ToArray();
             var matrix = JsonSerializer.Serialize(new
             {
-                include = platforms.Select(platform => new
+                include = SelectedPlatforms.Select(platform => new
                 {
                     target = platform.Target,
                     runner = platform.Runner
@@ -114,15 +119,135 @@ class Build : FalloutBuild
             var binaryName = isWindowsTarget ? "zzu.exe" : "zzu";
             var binary = PackageDirectory / binaryName;
             File.Copy(BuildDirectory / binaryName, binary);
-            if (!OperatingSystem.IsWindows() && !isWindowsTarget)
-                File.SetUnixFileMode(binary,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            if (!isWindowsTarget)
+                MakeExecutable(binary);
 
             File.Copy(RootDirectory / "LICENSE", PackageDirectory / "LICENSE");
             CreateArchive(PackageDirectory, isWindowsTarget);
         });
+
+    Target StageNpm => target => target
+        .Requires(() => NpmVersion)
+        .Produces(NpmDirectory)
+        .Executes(() =>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(NpmVersion);
+            var platforms = SelectedPlatforms;
+            if (Directory.Exists(NpmDirectory))
+                Directory.Delete(NpmDirectory, recursive: true);
+            Directory.CreateDirectory(NpmDirectory);
+
+            var order = new List<string>();
+            foreach (var platform in platforms)
+            {
+                var directory = NpmDirectory / platform.NpmPackage.Split('/')[1];
+                StagePlatformPackage(directory, platform);
+                order.Add(directory.Name);
+            }
+
+            StageLauncherPackage(NpmDirectory / "zzu");
+            order.Add("zzu");
+            File.WriteAllLines(NpmDirectory / "publish-order.txt", order);
+        });
+
+    void StagePlatformPackage(AbsolutePath directory, PlatformDefinition platform)
+    {
+        var isWindows = platform.NpmOs == "win32";
+        var extension = isWindows ? "zip" : "tar.gz";
+        var archive = DistDirectory / $"zzu-{platform.Target}.{extension}";
+        if (!File.Exists(archive))
+            throw new FileNotFoundException($"Missing archive for {platform.NpmPackage}: {archive}", archive);
+
+        Directory.CreateDirectory(directory / "bin");
+        var binary = directory / "bin" / (isWindows ? "zzu.exe" : "zzu");
+        if (isWindows)
+        {
+            using var zip = ZipFile.OpenRead(archive);
+            var entry = zip.GetEntry(binary.Name) ?? throw new InvalidDataException($"Missing {binary.Name} in {archive}");
+            entry.ExtractToFile(binary);
+        }
+        else
+        {
+            using var file = File.OpenRead(archive);
+            using var gzip = new GZipStream(file, CompressionMode.Decompress);
+            using var tar = new TarReader(gzip);
+            while (tar.GetNextEntry() is { } entry)
+            {
+                if (entry.Name is not ("zzu" or "./zzu"))
+                    continue;
+                entry.ExtractToFile(binary, overwrite: false);
+                break;
+            }
+            if (!File.Exists(binary))
+                throw new InvalidDataException($"Missing {binary.Name} in {archive}");
+            MakeExecutable(binary);
+        }
+
+        var manifest = NpmManifest(platform.NpmPackage, $"Prebuilt {platform.Target} binary for @illustar0/zzu");
+        manifest["os"] = new[] { platform.NpmOs };
+        manifest["cpu"] = new[] { platform.NpmCpu };
+        if (!string.IsNullOrWhiteSpace(platform.NpmLibc))
+            manifest["libc"] = new[] { platform.NpmLibc };
+        manifest["files"] = new[] { "bin" };
+        manifest["preferUnplugged"] = true;
+        WriteNpmPackage(directory, manifest);
+    }
+
+    void StageLauncherPackage(AbsolutePath directory)
+    {
+        Directory.CreateDirectory(directory / "bin");
+        Directory.CreateDirectory(directory / "lib");
+        var launcher = directory / "bin/zzu";
+        File.Copy(RootDirectory / "build/npm/zzu", launcher);
+        MakeExecutable(launcher);
+        File.Copy(RootDirectory / "build/npm/resolve.cjs", directory / "lib/resolve.cjs");
+        File.Copy(RootDirectory / "build/npm/install.cjs", directory / "install.cjs");
+        File.Copy(RootDirectory / "README.md", directory / "README.md");
+        Directory.CreateDirectory(directory / "skills/zzu-cli");
+        File.Copy(RootDirectory / "skills/zzu-cli/SKILL.md", directory / "skills/zzu-cli/SKILL.md");
+
+        var manifest = NpmManifest("@illustar0/zzu", "Dual-mode (AI Agent & Human) CLI for Zhengzhou University campus services");
+        manifest["type"] = "commonjs";
+        manifest["keywords"] = new[] { "cli", "zzu", "campus", "agent" };
+        manifest["bin"] = new { zzu = "bin/zzu" };
+        manifest["scripts"] = new { postinstall = "node install.cjs" };
+        manifest["files"] = new[] { "bin", "lib", "install.cjs", "skills" };
+        manifest["engines"] = new { node = ">=18" };
+        manifest["optionalDependencies"] = Settings.Platforms.ToDictionary(platform => platform.NpmPackage, _ => NpmVersion);
+        WriteNpmPackage(directory, manifest);
+    }
+
+    Dictionary<string, object> NpmManifest(string name, string description) => new()
+    {
+        ["name"] = name,
+        ["version"] = NpmVersion,
+        ["description"] = description,
+        ["license"] = "GPL-3.0-or-later",
+        ["author"] = "Illustar0",
+        ["repository"] = new { type = "git", url = "git+https://github.com/Illustar0/zzu-cli.git" },
+        ["bugs"] = new { url = "https://github.com/Illustar0/zzu-cli/issues" },
+        ["homepage"] = "https://github.com/Illustar0/zzu-cli#readme"
+    };
+
+    static readonly JsonSerializerOptions NpmJsonOptions = new()
+    {
+        WriteIndented = true
+    };
+
+    static void WriteNpmPackage(AbsolutePath directory, Dictionary<string, object> manifest)
+    {
+        File.Copy(RootDirectory / "LICENSE", directory / "LICENSE");
+        File.WriteAllText(directory / "package.json", JsonSerializer.Serialize(manifest, NpmJsonOptions) + "\n");
+    }
+
+    static void MakeExecutable(AbsolutePath binary)
+    {
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(binary,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
 
     static void CreateArchive(AbsolutePath directory, bool isWindowsTarget)
     {

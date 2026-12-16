@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+"use strict";
+
+const { spawn } = require("node:child_process");
+const { tryResolveBinary } = require("../lib/resolve.cjs");
+
+const { platform, arch } = process;
+const { binaryPath, packages } = tryResolveBinary(platform, arch);
+if (!binaryPath) {
+  const reason = packages.length ? `Missing ${packages.join(" or ")}` : "Unsupported platform";
+  console.error(`zzu: ${reason} (${platform}/${arch}). Install on a supported platform without --omit=optional.`);
+  process.exit(1);
+}
+
+const child = spawn(binaryPath, process.argv.slice(2), { stdio: "inherit" });
+
+function forward(signal) {
+  if (child.exitCode === null && child.signalCode === null) child.kill(signal);
+}
+
+process.on("SIGTERM", () => forward("SIGTERM"));
+process.on("SIGHUP", () => forward("SIGHUP"));
+process.on("SIGINT", () => {
+  if (!process.stdin.isTTY && !process.stderr.isTTY) forward("SIGINT");
+});
+
+child.on("error", (error) => {
+  console.error(`zzu: ${error.message}`);
+  process.exit(1);
+});
+child.on("exit", (code, signal) => {
+  if (signal) {
+    process.removeAllListeners(signal);
+    process.kill(process.pid, signal);
+  } else {
+    process.exit(code ?? 1);
+  }
+});

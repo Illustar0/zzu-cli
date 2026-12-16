@@ -2,6 +2,9 @@
   "platforms": [
     {
       "target": "aarch64-apple-darwin",
+      "npm_package": "@illustar0/zzu-darwin-arm64",
+      "npm_os": "darwin",
+      "npm_cpu": "arm64",
       "runner": "macos-15",
       "builder": "cargo",
       "environment": {
@@ -14,6 +17,9 @@
     },
     {
       "target": "x86_64-apple-darwin",
+      "npm_package": "@illustar0/zzu-darwin-x64",
+      "npm_os": "darwin",
+      "npm_cpu": "x64",
       "runner": "macos-15",
       "builder": "cargo",
       "environment": {
@@ -26,11 +32,17 @@
     },
     {
       "target": "x86_64-pc-windows-msvc",
+      "npm_package": "@illustar0/zzu-win32-x64-msvc",
+      "npm_os": "win32",
+      "npm_cpu": "x64",
       "runner": "windows-2025",
       "builder": "cargo"
     },
     {
       "target": "aarch64-pc-windows-msvc",
+      "npm_package": "@illustar0/zzu-win32-arm64-msvc",
+      "npm_os": "win32",
+      "npm_cpu": "arm64",
       "runner": "windows-2025",
       "builder": "cargo",
       "environment": {
@@ -40,6 +52,10 @@
     },
     {
       "target": "x86_64-unknown-linux-gnu",
+      "npm_package": "@illustar0/zzu-linux-x64-gnu",
+      "npm_os": "linux",
+      "npm_cpu": "x64",
+      "npm_libc": "glibc",
       "runner": "ubuntu-24.04",
       "builder": "cross",
       "rustflags": [
@@ -49,6 +65,10 @@
     },
     {
       "target": "aarch64-unknown-linux-gnu",
+      "npm_package": "@illustar0/zzu-linux-arm64-gnu",
+      "npm_os": "linux",
+      "npm_cpu": "arm64",
+      "npm_libc": "glibc",
       "runner": "ubuntu-24.04",
       "builder": "cross",
       "rustflags": [
@@ -58,6 +78,10 @@
     },
     {
       "target": "x86_64-unknown-linux-musl",
+      "npm_package": "@illustar0/zzu-linux-x64-musl",
+      "npm_os": "linux",
+      "npm_cpu": "x64",
+      "npm_libc": "musl",
       "runner": "ubuntu-24.04",
       "builder": "cross",
       "rustflags": [
@@ -67,6 +91,10 @@
     },
     {
       "target": "aarch64-unknown-linux-musl",
+      "npm_package": "@illustar0/zzu-linux-arm64-musl",
+      "npm_os": "linux",
+      "npm_cpu": "arm64",
+      "npm_libc": "musl",
       "runner": "ubuntu-24.04",
       "builder": "cross",
       "rustflags": [
