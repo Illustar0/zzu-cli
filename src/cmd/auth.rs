@@ -441,10 +441,7 @@ async fn complete_sms_mfa_and_login(
         .notice(&format!("已向 {phone_display} 发送短信验证码"));
 
     let prompt = format!("请输入发送至 {phone_display} 的短信验证码");
-    let raw_code = ctx
-        .output
-        .prompter()
-        .input(&prompt, Some("6 位数字验证码"))?;
+    let raw_code = ctx.output.prompter().input(&prompt, Some("验证码"))?;
     let code = raw_code.trim();
     if code.is_empty() {
         return Err(CliError::invalid_input(
