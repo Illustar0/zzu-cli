@@ -56,7 +56,7 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
 
-  publish:
+  publish-crates:
     needs: [prepare, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -84,8 +84,60 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
+  publish-npm:
+    needs: [prepare, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore build/_build.csproj --locked-mode
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: zzu-*
+          path: dist
+          merge-multiple: true
+
+      - name: Stage npm packages
+        run: dotnet run --project build --no-restore -- StageNpm --npm-version "${{ needs.prepare.outputs.version }}"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Publish npm packages
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if [[ -n "$NPM_TOKEN" ]]; then
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
+            echo "//registry.npmjs.org/:_authToken=\${NPM_TOKEN}" > "$NPM_CONFIG_USERCONFIG"
+          fi
+          while IFS= read -r dir; do
+            [[ -z "$dir" ]] && continue
+            pkg="$(node -p "require('./dist/npm/$dir/package.json').name")"
+            if npm view "${pkg}@${VERSION}" version >/dev/null 2>&1; then
+              echo "Skipping ${pkg}@${VERSION} (already published)"
+              continue
+            fi
+            echo "Publishing ${pkg}@${VERSION}"
+            npm publish "./dist/npm/$dir" --access public --provenance
+          done < dist/npm/publish-order.txt
+
   release:
-    needs: [prepare, package, publish]
+    needs: [prepare, package, publish-crates, publish-npm]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
