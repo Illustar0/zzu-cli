@@ -1,0 +1,80 @@
+[package]
+name = "zzu-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+authors = ["Illustar0"]
+description = "Dual-mode (AI Agent & Human) CLI for Zhengzhou University campus services"
+license = "GPL-3.0-or-later"
+readme = "README.md"
+repository = "https://github.com/Illustar0/zzu-cli"
+keywords = ["cli", "zzu", "campus", "agent"]
+categories = ["command-line-utilities"]
+include = [
+    "src/**",
+    "skills/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "README.md",
+    "LICENSE",
+]
+
+[[bin]]
+name = "zzu"
+path = "src/main.rs"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/zzu-{ target }.tar.gz"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/zzu-{ target }.zip"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/zzu-{ target }.zip"
+pkg-fmt = "zip"
+
+[dependencies]
+zzu = { version = "0.8.1", features = ["schemars"] }
+
+anstream = "1.0"
+base64 = "0.23"
+clap = { version = "4.6", features = ["derive", "env", "unstable-ext", "wrap_help"] }
+clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
+cliclack = "0.5"
+console = "0.16"
+terminal_size = "0.4"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+etcetera = "0.11"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
+owo-colors = "4.4"
+rust_decimal = { version = "1.43", default-features = false, features = ["std", "serde"] }
+schemars = { version = "1.2", features = ["derive", "rust_decimal1", "url2"] }
+secrecy = { version = "0.10", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+toml = "1.2"
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+zeroize = { version = "1.9", features = ["derive"] }
+
+[dev-dependencies]
+jsonschema = { version = "0.63", default-features = false }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1

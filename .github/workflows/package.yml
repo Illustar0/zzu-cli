@@ -1,0 +1,114 @@
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Crate version to package, without the leading v; empty keeps the version in Cargo.toml
+        type: string
+        default: ""
+      platforms:
+        description: Comma-separated Rust targets (empty selects all)
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Comma-separated Rust targets (empty selects all)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore build dependencies
+        run: dotnet restore build/_build.csproj --locked-mode
+
+      - name: Generate packaging matrix
+        id: matrix
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          args=()
+          if [[ -n "$PLATFORMS" ]]; then
+            args+=(--platforms "$PLATFORMS")
+          fi
+          dotnet run --project build --no-restore -- Matrix "${args[@]}"
+
+  package:
+    needs: plan
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: taiki-e/install-action@v2
+        if: inputs.version != ''
+        with:
+          tool: cargo-edit
+
+      - name: Set crate version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Reset manifest version first so cargo-edit accepts pre-tag 0.0.0+<build> versions too.
+          sed -i.bak '/^\[package\]$/,/^\[/s/^version = .*/version = "0.0.0"/' Cargo.toml
+          rm -f Cargo.toml.bak
+          cargo set-version --package zzu-cli "$VERSION"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore build dependencies
+        run: dotnet restore build/_build.csproj --locked-mode
+
+      - name: Set up Windows native tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm --yes --no-progress
+          "$env:ProgramFiles\NASM" >> $env:GITHUB_PATH
+          "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
+
+      - name: Build and package
+        id: package
+        run: dotnet run --project build --no-restore -- Package --platform "${{ matrix.target }}"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.archive }}
+          path: dist/${{ steps.package.outputs.archive_file }}*
+          if-no-files-found: error
+          compression-level: 0
