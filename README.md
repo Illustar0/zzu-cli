@@ -7,7 +7,10 @@
 ## 安装
 
 ```sh
-# 下载预编译二进制（需安装 cargo-binstall）
+# 通过 npm 安装预编译二进制
+npm install -g @illustar0/zzu
+
+# 或通过 cargo-binstall 安装预编译二进制
 cargo binstall zzu-cli
 
 # 或从源码编译安装
