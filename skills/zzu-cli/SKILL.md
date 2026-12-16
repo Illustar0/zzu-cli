@@ -5,6 +5,10 @@ description: 使用 zzu 命令操作郑州大学校园服务：查询本科教�
 
 # `zzu` 操作指南
 
+## 命令调用
+
+- 所有命令通过 `npx -y @illustar0/zzu` 执行，无需全局安装。
+- 下文使用 `zzu` 作为简写。例如 `zzu schema` 实际执行 `npx -y @illustar0/zzu schema`。
 - 非交互调用统一加 `--json --no-input`（避免受用户 `config.toml`、`ZZU_FORMAT` 影响，或仅重定向 `stdout` 时仍在 `stderr` 触发提问）。
 - 业务数据写 `stdout`，提示与单行 `CliErrorEnvelope` 写 `stderr`；先检查退出码为 `0` 再解析 `stdout`。
 - 如果不确定参数、枚举值或返回字段，可直接运行 `zzu schema` 或 `zzu schema <命令路径>`（如 `zzu schema eas classrooms`）查看 JSON Schema，无需登录。
